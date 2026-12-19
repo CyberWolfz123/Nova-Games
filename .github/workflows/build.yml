@@ -1,0 +1,65 @@
+
+name: Compilar NOVA Games APK
+
+on:
+  workflow_dispatch:
+  push:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Descomprimir y localizar proyecto
+        id: project
+        run: |
+          if [ -f nova-games.zip ]; then
+            unzip -q -o nova-games.zip -d extracted
+          fi
+
+          DIR=$(find . -type f \( -name settings.gradle.kts -o -name settings.gradle \) \
+            -not -path './.gradle/*' | head -1 | xargs -r dirname)
+
+          if [ -z "$DIR" ]; then
+            echo "No se encuentra settings.gradle"
+            exit 1
+          fi
+
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Compilar APK
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: gradle :app:assembleDebug --no-daemon
+
+      - name: Guardar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NOVA-Games-APK
+          path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publicar APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk" NOVA-Games.apk
+          gh release create "v1.0.${{ github.run_number }}" NOVA-Games.apk \
+            --title "NOVA Games v1.0.${{ github.run_number }}" \
+            --notes "Primera versión de NOVA Games."
+            
